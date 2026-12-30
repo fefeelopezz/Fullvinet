@@ -18,6 +18,8 @@ const back = async (key: "ok" | "error", msg: string) => {
   redirect(`/admin?${params}`);
 };
 
+const BAD_PHONE = "WhatsApp inválido: poné el código de área y el número, sin 0 ni 15 (ej.: 11 2345 6789)";
+
 const currentPeriod = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).slice(0, 7) + "-01";
 
@@ -33,41 +35,46 @@ const phoneOf = async (formData: FormData) => {
   const raw = String(formData.get("phone") ?? "").trim();
   if (!raw) return null;
   const phone = normalizePhone(raw);
-  if (!phone) await back("error", "WhatsApp inválido: poné el código de área y el número, sin 0 ni 15 (ej.: 11 2345 6789)");
+  if (!phone) await back("error", BAD_PHONE);
   return phone;
 };
-const saveError = async (error: { code?: string; message: string }) =>
-  await back("error", error.code === "23505" ? "Ese WhatsApp ya está asignado a otro cliente" : error.message);
+const saveMessage = (error: { code?: string; message: string }) =>
+  error.code === "23505" ? "Ese WhatsApp ya está asignado a otro cliente" : error.message;
+const saveError = async (error: { code?: string; message: string }) => await back("error", saveMessage(error));
 
-export async function addClient(formData: FormData) {
+type Result = { error?: string };
+
+export async function addClient(formData: FormData): Promise<Result> {
   const { profile: me } = await requireAdmin();
   const full_name = String(formData.get("full_name") ?? "").trim();
   const antenna = antennaOf(formData);
   const payment_method = methodOf(formData);
-  const phone = await phoneOf(formData);
+  const rawPhone = String(formData.get("phone") ?? "").trim();
+  const phone = rawPhone ? normalizePhone(rawPhone) : null;
   const planId = Number(formData.get("plan_id"));
-  if (!full_name || !planId) await back("error", "Completá nombre y plan");
+  if (!full_name || !planId) return { error: "Completá nombre y plan" };
+  if (rawPhone && !phone) return { error: BAD_PHONE };
 
   const db = createAdminClient();
   const { data: plan } = await db.from("plans").select("id, name, price").eq("id", planId).single();
-  if (!plan) await back("error", "Plan inválido");
+  if (!plan) return { error: "Plan inválido" };
 
   const { data: client, error } = await db
     .from("profiles")
-    .insert({ full_name, antenna, payment_method, phone, plan_id: plan!.id })
+    .insert({ full_name, antenna, payment_method, phone, plan_id: plan.id })
     .select("id")
     .single();
-  if (error) await saveError(error);
+  if (error) return { error: saveMessage(error) };
   if (payment_method !== "sin_cargo") {
     const { error: invErr } = await db
       .from("invoices")
-      .insert({ user_id: client!.id, period: currentPeriod(), amount: plan!.price });
-    if (invErr) await back("error", invErr.message);
+      .insert({ user_id: client.id, period: currentPeriod(), amount: plan.price });
+    if (invErr) return { error: invErr.message };
   }
 
-  await logAction(me, "Agregó un cliente", `${full_name} · ${plan!.name}${antenna ? ` · antena ${antenna}` : ""}`);
+  await logAction(me, "Agregó un cliente", `${full_name} · ${plan.name}${antenna ? ` · antena ${antenna}` : ""}`);
   revalidatePath("/admin");
-  await back("ok", `Se agregó a ${full_name}`);
+  return {};
 }
 
 export async function markPaid(formData: FormData) {
@@ -91,20 +98,39 @@ export async function markPaid(formData: FormData) {
   await back("ok", data!.length === 1 ? "Factura marcada como pagada" : `${data!.length} facturas marcadas como pagadas`);
 }
 
-export async function deleteClient(formData: FormData) {
+export async function deleteClient(id: string): Promise<Result> {
   const { profile: me } = await requireAdmin();
-  const id = String(formData.get("user_id"));
-  const db = createAdminClient();
-  const { data: client } = await db.from("profiles").select("full_name, role, invoices(receipt_path)").eq("id", id).single();
-  if (!client || client.role === "admin") await back("error", "No se puede dar de baja esta cuenta");
-
-  const paths = (client!.invoices as { receipt_path: string | null }[]).flatMap((i) => (i.receipt_path ? [i.receipt_path] : []));
-  if (paths.length) await db.storage.from("comprobantes").remove(paths);
-  const { error } = await db.from("profiles").delete().eq("id", id);
-  if (error) await back("error", error.message);
-  await logAction(me, "Dio de baja un cliente", client!.full_name);
+  if (!UUID.test(id)) return { error: "Cliente inexistente" };
+  const { data, error } = await createAdminClient()
+    .from("profiles")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("role", "user")
+    .is("deleted_at", null)
+    .select("full_name")
+    .maybeSingle();
+  if (error) return { error: error.message };
+  if (!data) return { error: "No se puede dar de baja esta cuenta" };
+  await logAction(me, "Dio de baja un cliente", data.full_name);
   revalidatePath("/admin");
-  await back("ok", `Se dio de baja a ${client!.full_name}`);
+  return {};
+}
+
+export async function restoreClient(id: string): Promise<Result> {
+  const { profile: me } = await requireAdmin();
+  if (!UUID.test(id)) return { error: "Cliente inexistente" };
+  const { data, error } = await createAdminClient()
+    .from("profiles")
+    .update({ deleted_at: null })
+    .eq("id", id)
+    .not("deleted_at", "is", null)
+    .select("full_name")
+    .maybeSingle();
+  if (error) return { error: saveMessage(error) };
+  if (!data) return { error: "Ese cliente no estaba dado de baja" };
+  await logAction(me, "Restauró un cliente", data.full_name);
+  revalidatePath("/admin");
+  return {};
 }
 
 export async function updateClient(formData: FormData) {

@@ -20,6 +20,7 @@ export async function GET(req: Request) {
     .from("invoices")
     .select("id, period, amount, profiles!inner(full_name, phone, payment_method)")
     .eq("status", "pending")
+    .is("profiles.deleted_at", null)
     .not("profiles.phone", "is", null);
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
