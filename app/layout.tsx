@@ -33,6 +33,8 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "Fullvinet · Internet", description },
 };
 
+const THEME_SCRIPT = `try{if(localStorage.getItem("theme")==="light")document.documentElement.classList.remove("dark")}catch(e){}`;
+
 export const viewport: Viewport = { themeColor: "#1f2328" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -40,7 +42,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="es"
       className={`${jakarta.variable} ${geistMono.variable} dark h-full antialiased`}
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
         {children}
       </body>

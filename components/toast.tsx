@@ -33,7 +33,7 @@ export function Toast({ message, error = false, duration = DURATION, action }: {
     <div
       role={error ? "alert" : "status"}
       className={cn(
-        "fixed right-4 bottom-4 left-4 z-50 flex items-center justify-between gap-3 rounded-lg border bg-popover px-4 py-3 text-sm shadow-lg duration-300 sm:left-auto sm:max-w-sm",
+        "fixed right-4 bottom-4 left-4 z-50 max-md:bottom-[calc(5rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-3 rounded-lg border bg-popover px-4 py-3 text-sm shadow-lg duration-300 sm:left-auto sm:max-w-sm",
         error ? "border-destructive/50 text-destructive" : "border-primary/40 text-foreground",
         phase === "in" ? "animate-in fade-in slide-in-from-bottom-4" : "animate-out fade-out slide-out-to-bottom-4 fill-mode-forwards",
       )}

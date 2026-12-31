@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createAdminClient, logAction, requireAdmin } from "@/lib/supabase/server";
+import { mapsUrl } from "@/lib/maps";
 import { ars } from "@/lib/utils";
 import { normalizePhone } from "@/lib/whatsapp";
 
@@ -15,7 +16,8 @@ const back = async (key: "ok" | "error", msg: string) => {
   params.delete("error");
   params.set(key, msg);
   params.set("t", String(Date.now()));
-  redirect(`/admin?${params}`);
+  const from = referer ? new URL(referer).pathname : "";
+  redirect(`${from.startsWith("/admin") ? from : "/admin"}?${params}`);
 };
 
 const BAD_PHONE = "WhatsApp inválido: poné el código de área y el número, sin 0 ni 15 (ej.: 11 2345 6789)";
@@ -73,7 +75,7 @@ export async function addClient(formData: FormData): Promise<Result> {
   }
 
   await logAction(me, "Agregó un cliente", `${full_name} · ${plan.name}${antenna ? ` · antena ${antenna}` : ""}`);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return {};
 }
 
@@ -94,7 +96,7 @@ export async function markPaid(formData: FormData) {
     const amount = inv.amount != null ? ` · ${ars(Number(inv.amount))}` : "";
     await logAction(me, "Marcó un pago", `${nameOf(inv.profiles)} · ${inv.period.slice(0, 7)}${amount}`);
   }
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   await back("ok", data!.length === 1 ? "Factura marcada como pagada" : `${data!.length} facturas marcadas como pagadas`);
 }
 
@@ -112,7 +114,7 @@ export async function deleteClient(id: string): Promise<Result> {
   if (error) return { error: error.message };
   if (!data) return { error: "No se puede dar de baja esta cuenta" };
   await logAction(me, "Dio de baja un cliente", data.full_name);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return {};
 }
 
@@ -129,7 +131,7 @@ export async function restoreClient(id: string): Promise<Result> {
   if (error) return { error: saveMessage(error) };
   if (!data) return { error: "Ese cliente no estaba dado de baja" };
   await logAction(me, "Restauró un cliente", data.full_name);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return {};
 }
 
@@ -168,7 +170,7 @@ export async function updateClient(formData: FormData) {
     if (newErr) await back("error", newErr.message);
   }
   await logAction(me, "Editó un cliente", `${full_name} · ${plan!.name}`);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   await back("ok", `Se guardaron los cambios de ${full_name}`);
 }
 
@@ -188,7 +190,7 @@ export async function updatePlanPrices(formData: FormData) {
     changes.push(`${p.name}: ${ars(Number(p.price))} → ${ars(price)}`);
   }
   if (changes.length) await logAction(me, "Cambió precios de planes", changes.join(" · "));
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   await back("ok", "Precios actualizados");
 }
 
@@ -206,7 +208,7 @@ export async function undoPayment(formData: FormData) {
     .eq("status", "paid");
   if (error) await back("error", error.message);
   await logAction(me, "Deshizo un pago", `${nameOf(inv!.profiles)} · ${inv!.period.slice(0, 7)}`);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   await back("ok", "Pago deshecho: la factura volvió a pendiente");
 }
 
@@ -219,7 +221,7 @@ export async function addZone(formData: FormData) {
   const { error } = await createAdminClient().from("zones").insert({ name });
   if (error) await back("error", error.code === "23505" ? `La zona ${name} ya existe` : error.message);
   await logAction(me, "Agregó una zona", name);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   await back("ok", `Zona ${name} agregada`);
 }
 
@@ -233,7 +235,7 @@ export async function addZoneIp(formData: FormData) {
   const { data, error } = await createAdminClient().from("zone_ips").insert({ zone_id, ip, label, kind }).select("zones(name)").single();
   if (error) await back("error", error.message);
   await logAction(me, `Agregó una IP de ${kind}`, `${ip} · ${nameOf(data!.zones, "name")}`);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   await back("ok", `IP ${ip} agregada`);
 }
 
@@ -255,7 +257,7 @@ export async function setFree(formData: FormData) {
     if (invErr) await back("error", invErr.message);
   }
   await logAction(me, free ? "Pasó a sin cargo" : "Pasó a con cargo", client!.full_name);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   await back("ok", `${client!.full_name} quedó ${free ? "sin cargo" : "con cargo"}`);
 }
 
@@ -270,7 +272,7 @@ export async function updateZoneIp(formData: FormData) {
   const { error } = await db.from("zone_ips").update({ ip, label }).eq("id", id);
   if (error) await back("error", error.message);
   if (old) await logAction(me, `Editó una IP de ${old.kind}`, `${old.ip === ip ? ip : `${old.ip} → ${ip}`} · ${nameOf(old.zones, "name")}`);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   await back("ok", `IP ${ip} actualizada`);
 }
 
@@ -284,6 +286,47 @@ export async function deleteZoneIp(formData: FormData) {
     .maybeSingle();
   if (error) await back("error", error.message);
   if (data) await logAction(me, `Quitó una IP de ${data.kind}`, `${data.ip} · ${nameOf(data.zones, "name")}`);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   await back("ok", data ? `IP ${data.ip} quitada` : "La IP ya no existía");
+}
+
+const visitLabel = (iso: string) =>
+  new Date(iso).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
+
+export async function saveVisit(formData: FormData): Promise<Result> {
+  const { profile: me } = await requireAdmin();
+  const id = Number(formData.get("id")) || null;
+  const client_id = String(formData.get("client_id") ?? "");
+  const local = String(formData.get("visit_at") ?? "");
+  const rawUrl = String(formData.get("maps_url") ?? "").trim();
+  const maps_url = rawUrl ? mapsUrl(rawUrl) : null;
+  const date = new Date(`${local}:00-03:00`);
+  if (!UUID.test(client_id)) return { error: "Elegí un cliente de la lista" };
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) || Number.isNaN(date.getTime())) return { error: "Elegí el día y la hora" };
+  if (rawUrl && !maps_url) return { error: "Ese link no es de Google Maps. En Maps tocá Compartir y copiá el enlace." };
+
+  const db = createAdminClient();
+  const { data: client } = await db.from("profiles").select("full_name").eq("id", client_id).eq("role", "user").is("deleted_at", null).maybeSingle();
+  if (!client) return { error: "Cliente inexistente" };
+  const visit = { client_id, visit_at: date.toISOString(), maps_url };
+  const { data, error } = await (id ? db.from("visits").update(visit).eq("id", id) : db.from("visits").insert(visit)).select("id").maybeSingle();
+  if (error) return { error: error.message };
+  if (!data) return { error: "Esa visita ya no existe" };
+  await logAction(me, id ? "Editó una visita" : "Agendó una visita", `${client.full_name} · ${visitLabel(visit.visit_at)}`);
+  revalidatePath("/admin/visitas");
+  return {};
+}
+
+export async function deleteVisit(formData: FormData) {
+  const { profile: me } = await requireAdmin();
+  const { data, error } = await createAdminClient()
+    .from("visits")
+    .delete()
+    .eq("id", Number(formData.get("id")))
+    .select("visit_at, maps_url, profiles(full_name)")
+    .maybeSingle();
+  if (error) await back("error", error.message);
+  if (data) await logAction(me, "Quitó una visita", [nameOf(data.profiles), visitLabel(data.visit_at), data.maps_url].filter(Boolean).join(" · "));
+  revalidatePath("/admin/visitas");
+  await back("ok", data ? `Visita a ${nameOf(data.profiles)} quitada` : "La visita ya no existía");
 }
