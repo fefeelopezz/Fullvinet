@@ -1,6 +1,6 @@
 "use client";
 
-import { SearchIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useOptimistic, useState, useTransition, type FormEvent } from "react";
 import { PlanSelect, type Plan } from "@/components/plan-select";
@@ -303,7 +303,7 @@ export function ClientList({ all, plans, zones, loadError, initial, today }: {
                           <Button type="submit" variant="secondary" size="xs" aria-label={`Marcar pagada la factura de ${c.full_name} de ${monthLabel(c.target.period)}`}>Marcar pagada</Button>
                         </form>
                       )}
-                      {!c.free && c.debts.length > 0 && <AvisarLink client={c} today={today} />}
+                      {!c.free && c.debts.length > 0 && <NotifyDialog client={c} today={today} />}
                       <EditClient client={c} plans={plans} zones={zones} />
                     </div>
                   </TableCell>
@@ -362,17 +362,44 @@ function SortHead({ sortKey, label, orden, dir, onSort }: { sortKey: string; lab
   );
 }
 
-function AvisarLink({ client, today }: { client: Row; today: string }) {
+function NotifyDialog({ client, today }: { client: Row; today: string }) {
+  const [open, setOpen] = useState(false);
+  const [copy, setCopy] = useState<"idle" | "done" | "failed">("idle");
+  const text = reminderText(client.full_name, client.debts, today);
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopy("done");
+    } catch {
+      setCopy("failed");
+    }
+  };
+
   return (
-    <a
-      href={reminderLink(client.phone, reminderText(client.full_name, client.debts, today))}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={client.phone ? `Abrir el chat con ${phoneLabel(client.phone)}` : "Sin WhatsApp cargado: elegí el contacto en WhatsApp"}
-      className={buttonVariants({ variant: "outline", size: "xs" })}
-    >
-      Avisar
-    </a>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setCopy("idle"); }}>
+      <DialogTrigger render={<Button variant="outline" size="xs" aria-label={`Avisar a ${client.full_name}`} />}>Avisar</DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Avisar a {client.full_name}</DialogTitle>
+          <DialogDescription>
+            {client.phone ? `WhatsApp: ${phoneLabel(client.phone)}` : "Sin WhatsApp cargado: vas a tener que elegir el contacto en WhatsApp."}
+          </DialogDescription>
+        </DialogHeader>
+        <p className="max-h-60 overflow-y-auto rounded-lg bg-muted/50 p-3 text-sm break-words whitespace-pre-wrap select-text">{text}</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button type="button" variant="outline" onClick={copyText}>
+            {copy === "done" ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />} {copy === "done" ? "Copiado" : "Copiar mensaje"}
+          </Button>
+          <a href={reminderLink(client.phone, text)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)} className={buttonVariants()}>
+            <MessageCircleIcon aria-hidden /> Abrir WhatsApp
+          </a>
+        </div>
+        <p role="status" className={cn("text-sm empty:hidden", copy === "failed" ? "text-destructive" : "text-muted-foreground")}>
+          {copy === "done" && "Mensaje copiado. Pegalo en el chat del cliente."}
+          {copy === "failed" && "No se pudo copiar. Seleccioná el texto de arriba y copialo a mano."}
+        </p>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -446,7 +473,7 @@ function ClientSheet({ client, zone, today, onClose, onPay, onRemove }: {
                   <Button type="submit" size="sm">Marcar pagada · {monthLabel(client.target.period)}</Button>
                 </form>
               )}
-              {!client.free && client.debts.length > 0 && <AvisarLink client={client} today={today} />}
+              {!client.free && client.debts.length > 0 && <NotifyDialog client={client} today={today} />}
               <form action={setFree}>
                 <input type="hidden" name="user_id" value={client.id} />
                 <input type="hidden" name="free" value={client.free ? "0" : "1"} />
