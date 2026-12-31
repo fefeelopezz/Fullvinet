@@ -304,6 +304,7 @@ export function ClientList({ all, plans, zones, loadError, initial, today }: {
                         </form>
                       )}
                       {!c.free && c.debts.length > 0 && <NotifyDialog client={c} today={today} />}
+                      <Button variant="outline" size="xs" aria-label={`Ver facturas de ${c.full_name}`} onClick={() => setDetailId(c.id)}>Ver facturas</Button>
                       <EditClient client={c} plans={plans} zones={zones} />
                     </div>
                   </TableCell>
@@ -486,7 +487,6 @@ function ClientSheet({ client, zone, today, onClose, onPay, onRemove }: {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Mes</TableHead>
-                    <TableHead>Monto</TableHead>
                     <TableHead>Estado</TableHead>
                     <TableHead><span className="sr-only">Acciones</span></TableHead>
                   </TableRow>
@@ -494,20 +494,28 @@ function ClientSheet({ client, zone, today, onClose, onPay, onRemove }: {
                 <TableBody>
                   {invoices.map((i) => (
                     <TableRow key={i.id}>
-                      <TableCell className="first-letter:uppercase">{monthLabel(i.period)}</TableCell>
-                      <TableCell>{monto(i.amount)}</TableCell>
+                      <TableCell className="whitespace-normal">
+                        <span className="block first-letter:uppercase">{monthLabel(i.period)}</span>
+                        <span className="text-muted-foreground tabular-nums">{monto(i.amount)}</span>
+                      </TableCell>
                       <TableCell><StatusBadge paid={i.status === "paid"} /></TableCell>
                       <TableCell className="text-right">
+                        {!client.free && i.status === "pending" && (
+                          <form action={onPay}>
+                            <input type="hidden" name="invoice_id" value={i.id} />
+                            <Button type="submit" variant="secondary" size="xs" aria-label={`Marcar pagada la factura de ${monthLabel(i.period)}`}>Marcar pagada</Button>
+                          </form>
+                        )}
                         {i.status === "paid" && (
                           <form action={undoPayment}>
                             <input type="hidden" name="invoice_id" value={i.id} />
-                            <Button type="submit" variant="ghost" size="xs">Deshacer</Button>
+                            <Button type="submit" variant="ghost" size="xs" aria-label={`Deshacer el pago de ${monthLabel(i.period)}`}>Deshacer</Button>
                           </form>
                         )}
                       </TableCell>
                     </TableRow>
                   ))}
-                  {!invoices.length && <TableRow><TableCell colSpan={4} className="text-muted-foreground">Sin facturas.</TableCell></TableRow>}
+                  {!invoices.length && <TableRow><TableCell colSpan={3} className="text-muted-foreground">Sin facturas.</TableCell></TableRow>}
                 </TableBody>
               </Table>
             </section>
