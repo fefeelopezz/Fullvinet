@@ -330,3 +330,20 @@ export async function deleteVisit(formData: FormData) {
   revalidatePath("/admin/visitas");
   await back("ok", data ? `Visita a ${nameOf(data.profiles)} quitada` : "La visita ya no existía");
 }
+
+export async function changePassword(formData: FormData) {
+  const { supabase, profile: me } = await requireAdmin();
+  const current = String(formData.get("current") ?? "");
+  const password = String(formData.get("password") ?? "");
+  if (password.length < 8) await back("error", "La contraseña nueva tiene que tener al menos 8 caracteres");
+  if (password !== formData.get("repeat")) await back("error", "Las contraseñas nuevas no coinciden");
+
+  const { error: wrong } = await supabase.auth.signInWithPassword({ email: me.email ?? "", password: current });
+  if (wrong) await back("error", wrong.code === "invalid_credentials" ? "La contraseña actual no es correcta" : wrong.message);
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error?.code === "same_password") await back("error", "La contraseña nueva es igual a la actual");
+  if (error?.code === "weak_password") await back("error", "Esa contraseña es muy fácil de adivinar. Probá con una más larga, con letras y números.");
+  if (error) await back("error", error.message);
+  await logAction(me, "Cambió su contraseña");
+  await back("ok", "Contraseña cambiada");
+}

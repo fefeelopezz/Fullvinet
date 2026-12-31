@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDaysIcon, ClockIcon, LogOutIcon, MapPinIcon, MoonIcon, PanelLeftIcon, SunIcon, UsersIcon, WifiIcon } from "lucide-react";
+import { CalendarDaysIcon, ClockIcon, LogOutIcon, MapPinIcon, MoonIcon, PanelLeftIcon, SunIcon, UserCogIcon, UsersIcon, WifiIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
@@ -14,6 +14,8 @@ const NAV = [
   { href: "/admin/planes", label: "Planes", icon: WifiIcon },
   { href: "/admin/historial", label: "Historial", icon: ClockIcon },
 ];
+
+const ACCOUNT = "/admin/cuenta";
 
 const save = (key: string, value: string) => {
   try {
@@ -74,6 +76,9 @@ export function Sidebar() {
           <button type="button" onClick={theme} className={mobileButton} aria-label={dark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}>
             {dark ? <SunIcon className="size-5" aria-hidden /> : <MoonIcon className="size-5" aria-hidden />}
           </button>
+          <Link href={ACCOUNT} className={cn(mobileButton, pathname === ACCOUNT && "text-primary")} aria-label="Mi cuenta" aria-current={pathname === ACCOUNT ? "page" : undefined}>
+            <UserCogIcon className="size-5" aria-hidden />
+          </Link>
           <form action={logout}>
             <button type="submit" className={mobileButton} aria-label="Salir">
               <LogOutIcon className="size-5" aria-hidden />
@@ -126,6 +131,15 @@ export function Sidebar() {
           );
         })}
         <div className="flex-1" />
+        <Link
+          href={ACCOUNT}
+          aria-current={pathname === ACCOUNT ? "page" : undefined}
+          title={folded ? "Mi cuenta" : undefined}
+          className={cn(ITEM, "shrink-0", pathname === ACCOUNT ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+        >
+          <UserCogIcon className="size-[18px] shrink-0" aria-hidden />
+          {label("Mi cuenta")}
+        </Link>
         <button
           type="button"
           onClick={theme}
