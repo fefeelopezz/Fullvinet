@@ -305,7 +305,7 @@ export function ClientList({ all, plans, zones, loadError, initial, today }: {
                       )}
                       {!c.free && c.debts.length > 0 && <NotifyDialog client={c} today={today} />}
                       <Button variant="outline" size="xs" aria-label={`Ver facturas de ${c.full_name}`} onClick={() => setDetailId(c.id)}>Ver facturas</Button>
-                      <EditClient client={c} plans={plans} zones={zones} />
+                      <EditClient client={c} plans={plans} zones={zones} onRemove={remove} />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -673,7 +673,7 @@ function MethodSelect({ defaultValue }: { defaultValue?: Client["payment_method"
   );
 }
 
-function EditClient({ client, plans, zones }: { client: Client; plans: Plan[]; zones: ZoneName[] }) {
+function EditClient({ client, plans, zones, onRemove }: { client: Client; plans: Plan[]; zones: ZoneName[]; onRemove: (client: Client) => void }) {
   return (
     <Sheet>
       <SheetTrigger render={<Button variant="outline" size="xs" />}>Editar</SheetTrigger>
@@ -703,6 +703,7 @@ function EditClient({ client, plans, zones }: { client: Client; plans: Plan[]; z
           <MethodSelect defaultValue={client.payment_method} />
           <ZoneSelect zones={zones} defaultValue={client.zone_id} />
           <div className="mt-auto flex justify-end gap-2 border-t pt-4">
+            <SheetClose render={<Button type="button" variant="ghost" className="mr-auto text-destructive" />} onClick={() => onRemove(client)}>Quitar cliente</SheetClose>
             <SheetClose render={<Button type="button" variant="outline" />}>Cancelar</SheetClose>
             <SheetClose render={<Button type="submit" />}>Guardar</SheetClose>
           </div>
